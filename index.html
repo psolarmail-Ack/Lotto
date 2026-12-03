@@ -18,7 +18,7 @@
     input[type="text"] { padding: 8px 12px; border: 1px solid #ccc; border-radius: 6px; font-size: 1rem; }
     button { padding: 8px 16px; border: none; border-radius: 6px; background: var(--primary); color: white; font-weight: bold; cursor: pointer; }
     button:disabled { background: #ccc; cursor: not-allowed; }
-    
+
     /* 籤紙網格 */
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(75px, 1fr)); gap: 10px; margin-bottom: 25px; }
     .ticket {
@@ -35,7 +35,7 @@
     .ticket .prize-text { color: var(--primary); font-weight: 900; font-size: 0.95rem; margin-top: 2px; }
     .ticket .player-text { font-size: 0.7rem; color: #666; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 
-    /* 已開獎紀錄表格 */
+    /* 已開獎紀錄列表 */
     .history-list { display: flex; flex-direction: column; gap: 8px; max-height: 360px; overflow-y: auto; }
     .history-item {
       display: flex; justify-content: space-between; align-items: center;
@@ -73,7 +73,7 @@
   <!-- 號碼籤牆 -->
   <div class="grid" id="ticketGrid"></div>
 
-  <!-- 新增：已開獎結果紀錄 -->
+  <!-- 已開獎結果紀錄 -->
   <div class="history-box">
     <h2>📜 已開獎紀錄 (<span id="drawnTotalCount">0</span> 抽)</h2>
     <div class="history-list" id="historyList">
@@ -92,7 +92,7 @@
 </div>
 
 <script>
-  const GAS_URL = "https://script.google.com/macros/s/AKfycbztdXxypelYep06jCdbQoM2kOH1SQSkB4mijIzRhcfwDKYjBhLob3egNZ3RmGRuwT171g/exec";
+  const GAS_URL = "https://script.google.com/macros/s/AKfycby6bwj050cLvJAwCyY3UQqHCXHg_gXNChAjrrOlaVxp5ulOUitJy10CpYMC0Pqmt3Nwvg/exec";
 
   const urlParams = new URLSearchParams(window.location.search);
   const poolId = urlParams.get('pool');
@@ -103,7 +103,7 @@
 
   async function loadPool() {
     if (!poolId) {
-      document.getElementById('poolTitle').innerText = "錯誤：網址缺少賞池參數 (例如 ?pool=test01)";
+      document.getElementById('poolTitle').innerText = "錯誤：網址缺少賞池參數 (例如 ?pool=slot01)";
       return;
     }
 
@@ -181,7 +181,6 @@
     }
 
     historyList.innerHTML = "";
-    // 依號碼順序顯示已抽出結果
     drawnTickets.forEach(t => {
       const isTop = /^[A-Ca-c]賞|大獎|特賞|最後賞/.test(t.prize);
       const item = document.createElement('div');
