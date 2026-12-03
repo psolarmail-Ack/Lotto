@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>線上一番賞</title>
+  <style>
+    :root { --primary: #e63946; --bg: #f8f9fa; --card: #ffffff; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); margin: 0; padding: 20px; color: #333; }
+    .container { max-width: 900px; margin: 0 auto; }
+    .header { background: var(--card); padding: 20px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); margin-bottom: 20px; }
+    h1 { margin: 0 0 10px 0; color: var(--primary); font-size: 1.6rem; }
+    .prize-board { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 15px; }
+    .prize-tag { background: #fff0f1; border: 1px solid #ffccd0; padding: 6px 12px; border-radius: 20px; font-size: 0.9rem; font-weight: bold; }
+    .prize-tag.sold-out { background: #eee; border-color: #ccc; color: #888; text-decoration: line-through; }
+    .player-bar { margin: 15px 0; display: flex; gap: 10px; align-items: center; }
+    input[type="text"] { padding: 8px 12px; border: 1px solid #ccc; border-radius: 6px; font-size: 1rem; }
+    button { padding: 8px 16px; border: none; border-radius: 6px; background: var(--primary); color: white; font-weight: bold; cursor: pointer; }
+    button:disabled { background: #ccc; cursor: not-allowed; }
+    
+    /* 籤紙網格 */
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(75px, 1fr)); gap: 10px; }
+    .ticket {
+      aspect-ratio: 1; background: linear-gradient(135deg, #ffbe0b, #fb5607);
+      border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      color: white; font-weight: bold; font-size: 1.2rem; cursor: pointer;
+      box-shadow: 0 3px 6px rgba(0,0,0,0.15); transition: transform 0.15s; user-select: none;
+    }
+    .ticket:hover:not(.drawn) { transform: translateY(-3px); }
+    .ticket.drawn {
+      background: #e9ecef; color: #495057; cursor: default; box-shadow: none; border: 1px dashed #adb5bd;
+      font-size: 0.85rem; text-align: center; padding: 4px;
+    }
+    .ticket .prize-text { color: var(--primary); font-weight: 900; font-size: 0.95rem; margin-top: 2px; }
+    .ticket .player-text { font-size: 0.7rem; color: #666; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+
+    /* 開獎彈窗 */
+    .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); align-items: center; justify-content: center; z-index: 100; }
+    .modal.show { display: flex; }
+    .modal-content { background: white; padding: 30px; border-radius: 16px; text-align: center; max-width: 320px; width: 90%; animation: pop 0.3s ease; }
+    @keyframes pop { 0% { transform: scale(0.8); } 100% { transform: scale(1); } }
+    .big-prize { font-size: 2rem; color: var(--primary); font-weight: 900; margin: 15px 0; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <div class="header">
+    <h1 id="poolTitle">載入賞池中...</h1>
+    <div id="poolStats">剩餘籤數：-- / --</div>
+    <div class="prize-board" id="prizeBoard"></div>
+    <div class="player-bar">
+      <label>抽獎人暱稱：</label>
+      <input type="text" id="playerName" placeholder="請輸入你的名字">
+      <button onclick="loadPool()">🔄 重新整理狀態</button>
+    </div>
+  </div>
+
+  <div class="grid" id="ticketGrid"></div>
+</div>
+
+<!-- 撕籤結果彈窗 -->
+<div class="modal" id="resultModal">
+  <div class="modal-content">
+    <div id="modalTicketNo" style="color:#666; font-weight:bold;">第 -- 號籤</div>
+    <div class="big-prize" id="modalPrize">A賞</div>
+    <button onclick="closeModal()">太棒了！繼續</button>
+  </div>
+</div>
+
+<script>
+  // ★★★ 請替換成你的 Apps Script 網址 ★★★
+//   const GAS_URL = "YOUR_GAS_WEB_APP_URL"; 
+const GAS_URL = "https://script.google.com/macros/s/AKfycbztdXxypelYep06jCdbQoM2kOH1SQSkB4mijIzRhcfwDKYjBhLob3egNZ3RmGRuwT171g/exec";
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const poolId = urlParams.get('pool');
+  let isDrawing = false;
+
+  // 載入記憶的玩家名稱
+  const savedName = localStorage.getItem('ichiban_player');
+  if (savedName) document.getElementById('playerName').value = savedName;
+
+  async function loadPool() {
+    if (!poolId) {
+      document.getElementById('poolTitle').innerText = "錯誤：網址缺少賞池參數 (例如 ?pool=test01)";
+      return;
+    }
+
+    try {
+      const res = await fetch(`${GAS_URL}?action=getPool&poolId=${encodeURIComponent(poolId)}`);
+      const data = await res.json();
+
+      if (data.status !== "success") {
+        document.getElementById('poolTitle').innerText = data.message;
+        return;
+      }
+
+      renderPool(data.pool, data.tickets);
+    } catch (err) {
+      alert("連線失敗，請稍後再試");
+    }
+  }
+
+  function renderPool(pool, tickets) {
+    document.title = pool.title;
+    document.getElementById('poolTitle').innerText = pool.title;
+
+    const drawnCount = tickets.filter(t => t.isDrawn).length;
+    document.getElementById('poolStats').innerText = `剩餘籤數：${pool.total - drawnCount} / ${pool.total} 抽`;
+
+    // 計算各賞剩餘數量
+    const drawnPrizesCount = {};
+    tickets.forEach(t => {
+      if (t.isDrawn && t.prize) {
+        drawnPrizesCount[t.prize] = (drawnPrizesCount[t.prize] || 0) + 1;
+      }
+    });
+
+    const board = document.getElementById('prizeBoard');
+    board.innerHTML = "";
+    pool.prizesSummary.forEach(p => {
+      const used = drawnPrizesCount[p.name] || 0;
+      const left = p.count - used;
+      const tag = document.createElement('div');
+      tag.className = `prize-tag ${left <= 0 ? 'sold-out' : ''}`;
+      tag.innerText = `${p.name}：剩 ${left} / ${p.count}`;
+      board.appendChild(tag);
+    });
+
+    // 渲染所有籤紙
+    const grid = document.getElementById('ticketGrid');
+    grid.innerHTML = "";
+    tickets.forEach(t => {
+      const div = document.createElement('div');
+      div.className = `ticket ${t.isDrawn ? 'drawn' : ''}`;
+      if (t.isDrawn) {
+        div.innerHTML = `
+          <div>#${t.no}</div>
+          <div class="prize-text">${t.prize}</div>
+          <div class="player-text">${t.player}</div>
+        `;
+      } else {
+        div.innerText = t.no;
+        div.onclick = () => handleDraw(t.no);
+      }
+      grid.appendChild(div);
+    });
+  }
+
+  async function handleDraw(ticketNo) {
+    if (isDrawing) return;
+    const playerName = document.getElementById('playerName').value.trim();
+    if (!playerName) {
+      alert("請先在上方輸入「抽獎人暱稱」再撕籤喔！");
+      document.getElementById('playerName').focus();
+      return;
+    }
+    localStorage.setItem('ichiban_player', playerName);
+
+    if (!confirm(`確定要撕開【第 ${ticketNo} 號】籤紙嗎？`)) return;
+
+    isDrawing = true;
+    try {
+      const res = await fetch(GAS_URL, {
+        method: "POST",
+        body: JSON.stringify({
+          action: "drawTicket",
+          poolId: poolId,
+          ticketNo: ticketNo,
+          playerName: playerName
+        })
+      });
+      const data = await res.json();
+
+      if (data.status === "success") {
+        document.getElementById('modalTicketNo').innerText = `第 ${data.ticketNo} 號籤`;
+        document.getElementById('modalPrize').innerText = data.prize;
+        document.getElementById('resultModal').classList.add('show');
+        loadPool(); // 重新載入最新盤面
+      } else {
+        alert(data.message);
+        loadPool();
+      }
+    } catch (err) {
+      alert("網路異常，請重新整理確認是否已抽出");
+    } finally {
+      isDrawing = false;
+    }
+  }
+
+  function closeModal() {
+    document.getElementById('resultModal').classList.remove('show');
+  }
+
+  // 初始載入
+  loadPool();
+</script>
+</body>
+</html>

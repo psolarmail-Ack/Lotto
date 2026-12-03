@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>一番賞後台管理系統</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #f0f2f5; padding: 20px; color: #333; }
+    .container { max-width: 750px; margin: 0 auto; background: white; padding: 25px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+    h1, h2 { color: #1d3557; margin-top: 0; }
+    .form-group { margin-bottom: 15px; }
+    label { display: block; font-weight: bold; margin-bottom: 5px; }
+    input { padding: 8px 12px; border: 1px solid #ccc; border-radius: 6px; font-size: 1rem; width: 100%; box-sizing: border-box; }
+    .prize-row { display: flex; gap: 10px; margin-bottom: 8px; }
+    .prize-row input:first-child { flex: 2; }
+    .prize-row input:last-of-type { flex: 1; }
+    button { padding: 10px 16px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; background: #457b9d; color: white; }
+    button.btn-add { background: #2a9d8f; }
+    button.btn-del { background: #e63946; }
+    button.btn-submit { background: #1d3557; width: 100%; font-size: 1.1rem; margin-top: 15px; }
+    .pool-list { margin-top: 30px; border-top: 2px solid #eee; padding-top: 20px; }
+    .pool-item { background: #f8f9fa; padding: 12px; border-radius: 8px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+    .url-box { font-size: 0.85rem; color: #0077b6; word-break: break-all; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <h1>⚙️ 一番賞後台設定</h1>
+
+  <div class="form-group">
+    <label>後台管理密碼：</label>
+    <input type="password" id="adminPwd" placeholder="請輸入 Apps Script 設定的密碼 (預設 8888)">
+  </div>
+
+  <hr>
+  <h2>➕ 建立新賞池</h2>
+
+  <div class="form-group">
+    <label>賞池英文代號 (決定專屬網址，不可重複，例如：onepiece01)：</label>
+    <input type="text" id="poolId" placeholder="例如：dragonball_01">
+  </div>
+
+  <div class="form-group">
+    <label>賞池名稱 (顯示給玩家看)：</label>
+    <input type="text" id="poolTitle" placeholder="例如：七龍珠 激戰傳說 80抽">
+  </div>
+
+  <div class="form-group">
+    <label>獎項與數量設定 (目前總抽數：<span id="totalCount" style="color:#e63946; font-size:1.2rem;">0</span> 抽)：</label>
+    <div id="prizeList">
+      <div class="prize-row">
+        <input type="text" placeholder="獎項名稱 (例：A賞 悟空公仔)" class="p-name" value="A賞">
+        <input type="number" placeholder="數量" class="p-count" value="2" min="1" oninput="calcTotal()">
+        <button class="btn-del" onclick="removeRow(this)">刪除</button>
+      </div>
+      <div class="prize-row">
+        <input type="text" placeholder="獎項名稱" class="p-name" value="B賞">
+        <input type="number" placeholder="數量" class="p-count" value="3" min="1" oninput="calcTotal()">
+        <button class="btn-del" onclick="removeRow(this)">刪除</button>
+      </div>
+      <div class="prize-row">
+        <input type="text" placeholder="獎項名稱" class="p-name" value="小賞">
+        <input type="number" placeholder="數量" class="p-count" value="75" min="1" oninput="calcTotal()">
+        <button class="btn-del" onclick="removeRow(this)">刪除</button>
+      </div>
+    </div>
+    <button class="btn-add" onclick="addPrizeRow()">+ 新增獎項列</button>
+  </div>
+
+  <button class="btn-submit" id="submitBtn" onclick="createPool()">🚀 生成賞池並自動洗牌</button>
+
+  <div class="pool-list">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <h2>📋 已建立的賞池與專屬網址</h2>
+      <button onclick="fetchPools()">載入列表</button>
+    </div>
+    <div id="poolsContainer">請輸入密碼後點擊「載入列表」</div>
+  </div>
+</div>
+
+<script>
+  // ★★★ 請替換成你的 Apps Script 網址 ★★★
+  const GAS_URL = "YOUR_GAS_WEB_APP_URL"; 
+
+  function calcTotal() {
+    let total = 0;
+    document.querySelectorAll('.p-count').forEach(inp => {
+      total += Number(inp.value) || 0;
+    });
+    document.getElementById('totalCount').innerText = total;
+  }
+  calcTotal();
+
+  function addPrizeRow() {
+    const div = document.createElement('div');
+    div.className = 'prize-row';
+    div.innerHTML = `
+      <input type="text" placeholder="獎項名稱" class="p-name">
+      <input type="number" placeholder="數量" class="p-count" value="1" min="1" oninput="calcTotal()">
+      <button class="btn-del" onclick="removeRow(this)">刪除</button>
+    `;
+    document.getElementById('prizeList').appendChild(div);
+    calcTotal();
+  }
+
+  function removeRow(btn) {
+    btn.parentElement.remove();
+    calcTotal();
+  }
+
+  async function createPool() {
+    const password = document.getElementById('adminPwd').value.trim();
+    const poolId = document.getElementById('poolId').value.trim();
+    const title = document.getElementById('poolTitle').value.trim();
+
+    if (!password || !poolId || !title) {
+      alert("請填寫密碼、賞池代號與名稱！");
+      return;
+    }
+
+    const prizes = [];
+    const rows = document.querySelectorAll('.prize-row');
+    rows.forEach(row => {
+      const name = row.querySelector('.p-name').value.trim();
+      const count = Number(row.querySelector('.p-count').value);
+      if (name && count > 0) {
+        prizes.push({ name, count });
+      }
+    });
+
+    if (prizes.length === 0) {
+      alert("請至少設定一個有效獎項！");
+      return;
+    }
+
+    const btn = document.getElementById('submitBtn');
+    btn.disabled = true;
+    btn.innerText = "正在寫入資料庫並洗牌中...";
+
+    try {
+      const res = await fetch(GAS_URL, {
+        method: "POST",
+        body: JSON.stringify({
+          action: "createPool",
+          password,
+          poolId,
+          title,
+          prizes
+        })
+      });
+      const data = await res.json();
+      alert(data.message);
+      if (data.status === "success") {
+        fetchPools();
+      }
+    } catch (err) {
+      alert("建立失敗，請檢查網路或 GAS 網址");
+    } finally {
+      btn.disabled = false;
+      btn.innerText = "🚀 生成賞池並自動洗牌";
+    }
+  }
+
+  async function fetchPools() {
+    const password = document.getElementById('adminPwd').value.trim();
+    if (!password) {
+      alert("請先輸入後台密碼");
+      return;
+    }
+
+    const container = document.getElementById('poolsContainer');
+    container.innerHTML = "載入中...";
+
+    try {
+      const res = await fetch(GAS_URL, {
+        method: "POST",
+        body: JSON.stringify({ action: "listPools", password })
+      });
+      const data = await res.json();
+
+      if (data.status !== "success") {
+        container.innerHTML = `<span style="color:red">${data.message}</span>`;
+        return;
+      }
+
+      // 取得目前網域路徑，組出前台網址
+      const baseUrl = window.location.href.replace('admin.html', 'index.html').split('?')[0];
+      container.innerHTML = "";
+
+      data.pools.forEach(p => {
+        const shareUrl = `${baseUrl}?pool=${encodeURIComponent(p.poolId)}`;
+        const item = document.createElement('div');
+        item.className = 'pool-item';
+        item.innerHTML = `
+          <div>
+            <strong>${p.title}</strong> (共 ${p.total} 抽)<br>
+            <span class="url-box">${shareUrl}</span>
+          </div>
+          <button onclick="navigator.clipboard.writeText('${shareUrl}'); alert('已複製玩家抽獎網址！')">複製網址</button>
+        `;
+        container.appendChild(item);
+      });
+    } catch (err) {
+      container.innerHTML = "讀取失敗";
+    }
+  }
+</script>
+</body>
+</html>
