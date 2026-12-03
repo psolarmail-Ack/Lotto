@@ -8,18 +8,19 @@
     :root { --primary: #e63946; --bg: #f8f9fa; --card: #ffffff; }
     body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); margin: 0; padding: 20px; color: #333; }
     .container { max-width: 900px; margin: 0 auto; }
-    .header { background: var(--card); padding: 20px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); margin-bottom: 20px; }
+    .header, .history-box { background: var(--card); padding: 20px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); margin-bottom: 20px; }
     h1 { margin: 0 0 10px 0; color: var(--primary); font-size: 1.6rem; }
+    h2 { margin: 0 0 12px 0; font-size: 1.2rem; color: #1d3557; }
     .prize-board { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 15px; }
     .prize-tag { background: #fff0f1; border: 1px solid #ffccd0; padding: 6px 12px; border-radius: 20px; font-size: 0.9rem; font-weight: bold; }
     .prize-tag.sold-out { background: #eee; border-color: #ccc; color: #888; text-decoration: line-through; }
-    .player-bar { margin: 15px 0; display: flex; gap: 10px; align-items: center; }
+    .player-bar { margin: 15px 0 0 0; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
     input[type="text"] { padding: 8px 12px; border: 1px solid #ccc; border-radius: 6px; font-size: 1rem; }
     button { padding: 8px 16px; border: none; border-radius: 6px; background: var(--primary); color: white; font-weight: bold; cursor: pointer; }
     button:disabled { background: #ccc; cursor: not-allowed; }
     
     /* 籤紙網格 */
-    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(75px, 1fr)); gap: 10px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(75px, 1fr)); gap: 10px; margin-bottom: 25px; }
     .ticket {
       aspect-ratio: 1; background: linear-gradient(135deg, #ffbe0b, #fb5607);
       border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -33,6 +34,19 @@
     }
     .ticket .prize-text { color: var(--primary); font-weight: 900; font-size: 0.95rem; margin-top: 2px; }
     .ticket .player-text { font-size: 0.7rem; color: #666; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+
+    /* 已開獎紀錄表格 */
+    .history-list { display: flex; flex-direction: column; gap: 8px; max-height: 360px; overflow-y: auto; }
+    .history-item {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 10px 14px; background: #f8f9fa; border-radius: 8px; border-left: 4px solid #adb5bd;
+      font-size: 0.95rem;
+    }
+    .history-item.top-prize { background: #fff5f5; border-left-color: var(--primary); }
+    .history-no { font-weight: bold; color: #495057; min-width: 65px; }
+    .history-prize { font-weight: 900; color: var(--primary); flex: 1; }
+    .history-player { color: #555; font-size: 0.88rem; }
+    .empty-msg { color: #888; font-size: 0.9rem; text-align: center; padding: 15px 0; }
 
     /* 開獎彈窗 */
     .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); align-items: center; justify-content: center; z-index: 100; }
@@ -56,7 +70,16 @@
     </div>
   </div>
 
+  <!-- 號碼籤牆 -->
   <div class="grid" id="ticketGrid"></div>
+
+  <!-- 新增：已開獎結果紀錄 -->
+  <div class="history-box">
+    <h2>📜 已開獎紀錄 (<span id="drawnTotalCount">0</span> 抽)</h2>
+    <div class="history-list" id="historyList">
+      <div class="empty-msg">目前尚未有人開抽，快來搶頭香！</div>
+    </div>
+  </div>
 </div>
 
 <!-- 撕籤結果彈窗 -->
@@ -69,15 +92,12 @@
 </div>
 
 <script>
-  // ★★★ 請替換成你的 Apps Script 網址 ★★★
-//   const GAS_URL = "YOUR_GAS_WEB_APP_URL"; 
-const GAS_URL = "https://script.google.com/macros/s/AKfycbztdXxypelYep06jCdbQoM2kOH1SQSkB4mijIzRhcfwDKYjBhLob3egNZ3RmGRuwT171g/exec";
+  const GAS_URL = "https://script.google.com/macros/s/AKfycbztdXxypelYep06jCdbQoM2kOH1SQSkB4mijIzRhcfwDKYjBhLob3egNZ3RmGRuwT171g/exec";
 
   const urlParams = new URLSearchParams(window.location.search);
   const poolId = urlParams.get('pool');
   let isDrawing = false;
 
-  // 載入記憶的玩家名稱
   const savedName = localStorage.getItem('ichiban_player');
   if (savedName) document.getElementById('playerName').value = savedName;
 
@@ -106,13 +126,13 @@ const GAS_URL = "https://script.google.com/macros/s/AKfycbztdXxypelYep06jCdbQoM2
     document.title = pool.title;
     document.getElementById('poolTitle').innerText = pool.title;
 
-    const drawnCount = tickets.filter(t => t.isDrawn).length;
-    document.getElementById('poolStats').innerText = `剩餘籤數：${pool.total - drawnCount} / ${pool.total} 抽`;
+    const drawnTickets = tickets.filter(t => t.isDrawn);
+    document.getElementById('poolStats').innerText = `剩餘籤數：${pool.total - drawnTickets.length} / ${pool.total} 抽`;
 
     // 計算各賞剩餘數量
     const drawnPrizesCount = {};
-    tickets.forEach(t => {
-      if (t.isDrawn && t.prize) {
+    drawnTickets.forEach(t => {
+      if (t.prize) {
         drawnPrizesCount[t.prize] = (drawnPrizesCount[t.prize] || 0) + 1;
       }
     });
@@ -146,6 +166,33 @@ const GAS_URL = "https://script.google.com/macros/s/AKfycbztdXxypelYep06jCdbQoM2
       }
       grid.appendChild(div);
     });
+
+    // 渲染已開獎紀錄清單
+    renderHistory(drawnTickets);
+  }
+
+  function renderHistory(drawnTickets) {
+    document.getElementById('drawnTotalCount').innerText = drawnTickets.length;
+    const historyList = document.getElementById('historyList');
+
+    if (drawnTickets.length === 0) {
+      historyList.innerHTML = '<div class="empty-msg">目前尚未有人開抽，快來搶頭香！</div>';
+      return;
+    }
+
+    historyList.innerHTML = "";
+    // 依號碼順序顯示已抽出結果
+    drawnTickets.forEach(t => {
+      const isTop = /^[A-Ca-c]賞|大獎|特賞|最後賞/.test(t.prize);
+      const item = document.createElement('div');
+      item.className = `history-item ${isTop ? 'top-prize' : ''}`;
+      item.innerHTML = `
+        <span class="history-no">第 ${t.no} 號</span>
+        <span class="history-prize">${t.prize}</span>
+        <span class="history-player">抽獎人：${t.player || '匿名玩家'}</span>
+      `;
+      historyList.appendChild(item);
+    });
   }
 
   async function handleDraw(ticketNo) {
@@ -164,6 +211,7 @@ const GAS_URL = "https://script.google.com/macros/s/AKfycbztdXxypelYep06jCdbQoM2
     try {
       const res = await fetch(GAS_URL, {
         method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify({
           action: "drawTicket",
           poolId: poolId,
@@ -177,7 +225,7 @@ const GAS_URL = "https://script.google.com/macros/s/AKfycbztdXxypelYep06jCdbQoM2
         document.getElementById('modalTicketNo').innerText = `第 ${data.ticketNo} 號籤`;
         document.getElementById('modalPrize').innerText = data.prize;
         document.getElementById('resultModal').classList.add('show');
-        loadPool(); // 重新載入最新盤面
+        loadPool();
       } else {
         alert(data.message);
         loadPool();
@@ -193,7 +241,6 @@ const GAS_URL = "https://script.google.com/macros/s/AKfycbztdXxypelYep06jCdbQoM2
     document.getElementById('resultModal').classList.remove('show');
   }
 
-  // 初始載入
   loadPool();
 </script>
 </body>
