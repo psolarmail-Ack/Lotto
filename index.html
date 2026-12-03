@@ -38,14 +38,16 @@
     /* 已開獎紀錄列表 */
     .history-list { display: flex; flex-direction: column; gap: 8px; max-height: 360px; overflow-y: auto; }
     .history-item {
-      display: flex; justify-content: space-between; align-items: center;
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
       padding: 10px 14px; background: #f8f9fa; border-radius: 8px; border-left: 4px solid #adb5bd;
       font-size: 0.95rem;
     }
     .history-item.top-prize { background: #fff5f5; border-left-color: var(--primary); }
     .history-no { font-weight: bold; color: #495057; min-width: 65px; }
     .history-prize { font-weight: 900; color: var(--primary); flex: 1; }
+    .history-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
     .history-player { color: #555; font-size: 0.88rem; }
+    .history-time { font-size: 0.78rem; color: #888; }
     .empty-msg { color: #888; font-size: 0.9rem; text-align: center; padding: 15px 0; }
 
     /* 開獎彈窗 */
@@ -92,11 +94,18 @@
 </div>
 
 <script>
-  //const GAS_URL = "https://script.google.com/macros/s/AKfycby6bwj050cLvJAwCyY3UQqHCXHg_gXNChAjrrOlaVxp5ulOUitJy10CpYMC0Pqmt3Nwvg/exec";
-  const GAS_URL = "https://script.google.com/macros/s/AKfycbx9E8KGorAIjr7ifnRp1iQ0HCqkkIP_Mi7Rx9E39IHUHLa4T7PsIxitvpUuYHsIGQAbwg/exec";
+  const GAS_URL = "https://script.google.com/macros/s/AKfycbwaqrdNMEcQlNdQOifnEK1jBkfq0KTBsOQfxIpvBvtuOYB3LzHdiCo3Qkrkf4pKKAGOJg/exec";
+  // 若直接開 index.html 且網址未帶 ?pool=xxx，會自動跳轉到此預設賞池
+  const ACTIVE_POOL_ID = "slot01";
+
   const urlParams = new URLSearchParams(window.location.search);
-  const poolId = urlParams.get('pool');
+  let poolId = urlParams.get('pool');
   let isDrawing = false;
+
+  if (!poolId && ACTIVE_POOL_ID) {
+    const redirectUrl = `${window.location.pathname}?pool=${encodeURIComponent(ACTIVE_POOL_ID)}`;
+    window.location.replace(redirectUrl);
+  }
 
   const savedName = localStorage.getItem('ichiban_player');
   if (savedName) document.getElementById('playerName').value = savedName;
@@ -167,7 +176,7 @@
       grid.appendChild(div);
     });
 
-    // 渲染已開獎紀錄清單
+    // 渲染已開獎紀錄清單（含抽出時間）
     renderHistory(drawnTickets);
   }
 
@@ -180,15 +189,25 @@
       return;
     }
 
+    const sorted = [...drawnTickets].sort((a, b) => {
+      if (a.drawnAt && b.drawnAt && a.drawnAt !== b.drawnAt) {
+        return new Date(b.drawnAt) - new Date(a.drawnAt);
+      }
+      return a.no - b.no;
+    });
+
     historyList.innerHTML = "";
-    drawnTickets.forEach(t => {
+    sorted.forEach(t => {
       const isTop = /^[A-Ca-c]賞|大獎|特賞|最後賞/.test(t.prize);
       const item = document.createElement('div');
       item.className = `history-item ${isTop ? 'top-prize' : ''}`;
       item.innerHTML = `
         <span class="history-no">第 ${t.no} 號</span>
         <span class="history-prize">${t.prize}</span>
-        <span class="history-player">抽獎人：${t.player || '匿名玩家'}</span>
+        <div class="history-meta">
+          <span class="history-player">抽獎人：${t.player || '匿名玩家'}</span>
+          <span class="history-time">${t.drawnAt || ''}</span>
+        </div>
       `;
       historyList.appendChild(item);
     });
@@ -240,7 +259,9 @@
     document.getElementById('resultModal').classList.remove('show');
   }
 
-  loadPool();
+  if (poolId) {
+    loadPool();
+  }
 </script>
 </body>
 </html>
